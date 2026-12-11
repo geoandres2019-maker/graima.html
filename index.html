@@ -1,0 +1,1839 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Sistema de Control de Despachos Logísticos - Bodega GR201 con sincronización en Google Sheets">
+    <meta name="theme-color" content="#0f172a">
+    <title>Control de Despachos - Bodega GR201</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Font Awesome para iconos logísticos -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <!-- Fuente Inter -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                    },
+                    colors: {
+                        navy: {
+                            800: '#1e293b',
+                            900: '#0f172a',
+                            950: '#090d16',
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        input[type="time"]::-webkit-calendar-picker-indicator,
+        input[type="date"]::-webkit-calendar-picker-indicator {
+            cursor: pointer;
+            filter: opacity(0.7);
+        }
+        .custom-scrollbar::-webkit-scrollbar {
+            height: 8px;
+            width: 8px;
+        }
+        .custom-scrollbar::-webkit-scrollbar-track {
+            background: #f1f5f9;
+            border-radius: 4px;
+        }
+        .custom-scrollbar::-webkit-scrollbar-thumb {
+            background: #cbd5e1;
+            border-radius: 4px;
+        }
+        .custom-scrollbar::-webkit-scrollbar-thumb:hover {
+            background: #94a3b8;
+        }
+    </style>
+</head>
+<body class="bg-slate-100 text-slate-800 font-sans antialiased min-h-screen flex flex-col">
+
+    <!-- Notificación Toast Flotante -->
+    <div id="toast" class="fixed bottom-5 right-5 z-50 transform transition-all duration-300 translate-y-24 opacity-0 pointer-events-none">
+        <div id="toast-content" class="flex items-center gap-3 px-5 py-3.5 rounded-xl shadow-xl text-white font-medium text-sm">
+            <i id="toast-icon" class="fa-solid fa-circle-check text-lg"></i>
+            <span id="toast-message">Operación exitosa</span>
+        </div>
+    </div>
+
+    <!-- Modal de Confirmación Personalizado -->
+    <div id="confirm-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/60 backdrop-blur-sm p-4">
+        <div class="bg-white rounded-2xl shadow-2xl max-w-md w-full p-6 transform transition-all">
+            <div class="flex items-center gap-3 text-rose-600 mb-3">
+                <div class="w-10 h-10 rounded-full bg-rose-100 flex items-center justify-center shrink-0">
+                    <i class="fa-solid fa-triangle-exclamation text-lg"></i>
+                </div>
+                <h3 id="modal-title" class="text-lg font-bold text-slate-900">Confirmar acción</h3>
+            </div>
+            <p id="modal-text" class="text-slate-600 text-sm mb-6 leading-relaxed">¿Estás seguro de que deseas realizar esta acción?</p>
+            <div class="flex justify-end gap-3">
+                <button id="modal-cancel" type="button" class="px-4 py-2.5 rounded-xl border border-slate-300 text-slate-700 font-semibold text-sm hover:bg-slate-50 transition">
+                    Cancelar
+                </button>
+                <button id="modal-confirm" type="button" class="px-4 py-2.5 rounded-xl bg-rose-600 text-white font-semibold text-sm hover:bg-rose-700 shadow-sm transition">
+                    Sí, continuar
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Encabezado Principal -->
+    <header class="bg-navy-900 text-white shadow-lg border-b border-slate-800 sticky top-0 z-30">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4">
+            <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+                <!-- Identidad de Bodega -->
+                <div class="flex items-center gap-3.5">
+                    <div class="w-12 h-12 rounded-xl bg-blue-600 flex items-center justify-center shadow-inner shrink-0">
+                        <i class="fa-solid fa-warehouse text-xl text-white"></i>
+                    </div>
+                    <div>
+                        <div class="flex items-center gap-2 flex-wrap">
+                            <h1 class="text-xl sm:text-2xl font-extrabold tracking-tight">Control de Despachos</h1>
+                            <span class="px-2.5 py-0.5 text-xs font-bold uppercase tracking-wider bg-amber-500 text-slate-950 rounded-md shadow-sm">
+                                Bodega GR201
+                            </span>
+                        </div>
+                        <p class="text-slate-400 text-xs sm:text-sm mt-0.5">Registro operativo, control de guías y sincronización Google Sheets</p>
+                    </div>
+                </div>
+
+                <!-- Controles de Nube, Fecha de Operación y Reloj -->
+                <div class="flex flex-wrap items-center gap-2.5 bg-navy-800/80 p-2.5 rounded-xl border border-slate-700/70">
+                    <!-- Indicador de Estado de Sincronización -->
+                    <button type="button" onclick="openSheetsModal()" id="sync-status-btn" title="Configurar conexión con Google Sheets"
+                        class="flex items-center gap-2 px-3 py-1.5 rounded-lg bg-navy-900 hover:bg-slate-800 border border-slate-600/80 text-xs font-semibold transition cursor-pointer">
+                        <span id="sync-status-dot" class="w-2.5 h-2.5 rounded-full bg-slate-400"></span>
+                        <span id="sync-status-text" class="text-slate-300">Modo Local</span>
+                        <i class="fa-solid fa-gear text-slate-400 ml-0.5"></i>
+                    </button>
+
+                    <!-- Botón Cargar desde Google Sheets -->
+                    <button type="button" onclick="loadFromGoogleSheets(true)" id="btn-sync-pull" title="Descargar registros desde Google Sheets"
+                        class="hidden items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-600/20 hover:bg-emerald-600/30 border border-emerald-500/40 text-emerald-300 text-xs font-bold transition cursor-pointer">
+                        <i id="sync-pull-icon" class="fa-solid fa-cloud-arrow-down"></i>
+                        <span class="hidden sm:inline">Cargar Sheets</span>
+                    </button>
+
+                    <!-- Botón Reintentar Cola Pendiente -->
+                    <button type="button" onclick="flushSyncQueue()" id="btn-retry-queue" title="Reintentar envío de registros pendientes a Google Sheets"
+                        class="hidden items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 border border-amber-500/50 text-amber-300 text-xs font-bold transition cursor-pointer">
+                        <i class="fa-solid fa-rotate"></i>
+                        <span id="queue-count-label">0 pend.</span>
+                    </button>
+
+                    <div class="h-6 w-px bg-slate-700 hidden sm:block"></div>
+
+                    <!-- Fecha Operativa -->
+                    <div class="flex items-center gap-2">
+                        <label for="operational-date" class="text-xs font-medium text-slate-400 hidden sm:inline">Fecha:</label>
+                        <input type="date" id="operational-date" class="bg-navy-900 text-white text-xs sm:text-sm font-semibold px-2.5 py-1.5 rounded-lg border border-slate-600 focus:outline-none focus:border-blue-500">
+                    </div>
+
+                    <div class="h-6 w-px bg-slate-700 hidden md:block"></div>
+
+                    <!-- Reloj en Vivo -->
+                    <div class="hidden md:flex items-center gap-2 px-1.5">
+                        <div class="text-right">
+                            <div id="live-clock" class="text-sm font-bold font-mono text-blue-400 leading-none">00:00:00</div>
+                            <div id="shift-badge" class="text-[11px] font-medium text-emerald-400 mt-1 flex items-center gap-1">
+                                <span class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span>
+                                <span>Turno Activo</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <!-- Modal de Configuración de Google Sheets (Apps Script) -->
+    <div id="sheets-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/70 backdrop-blur-sm p-4 overflow-y-auto">
+        <div class="bg-white rounded-2xl shadow-2xl max-w-2xl w-full overflow-hidden my-8 transform transition-all">
+            <div class="bg-navy-900 text-white px-6 py-4 flex items-center justify-between">
+                <div class="flex items-center gap-3">
+                    <div class="w-9 h-9 rounded-xl bg-emerald-600 flex items-center justify-center">
+                        <i class="fa-solid fa-table text-white"></i>
+                    </div>
+                    <div>
+                        <h3 class="text-base sm:text-lg font-bold">Sincronización con Google Sheets</h3>
+                        <p class="text-xs text-slate-400">Bodega GR201 &bull; Guardado automático y carga en la nube</p>
+                    </div>
+                </div>
+                <button type="button" onclick="closeSheetsModal()" class="w-8 h-8 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 flex items-center justify-center transition cursor-pointer">
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
+            </div>
+
+            <div class="p-6 space-y-5 max-h-[80vh] overflow-y-auto custom-scrollbar">
+                <div class="bg-slate-50 p-4 rounded-xl border border-slate-200 space-y-3">
+                    <div class="flex items-center justify-between">
+                        <label for="gas-url-input" class="text-xs font-extrabold uppercase tracking-wider text-slate-700">
+                            1. URL de Implementación de Google Apps Script
+                        </label>
+                        <span id="modal-conn-badge" class="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-slate-200 text-slate-600">
+                            No configurado
+                        </span>
+                    </div>
+                    <input type="url" id="gas-url-input" placeholder="https://script.google.com/macros/s/AKfycb.../exec"
+                        class="w-full px-3.5 py-2.5 bg-white border border-slate-300 rounded-xl text-xs sm:text-sm font-mono text-slate-800 focus:outline-none focus:ring-2 focus:ring-emerald-500">
+                    <div class="flex flex-wrap items-center gap-2 pt-1">
+                        <button type="button" onclick="saveSheetsConfig()"
+                            class="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-xl shadow-sm flex items-center gap-2 transition cursor-pointer">
+                            <i class="fa-solid fa-plug-circle-check"></i>
+                            <span>Guardar y Conectar</span>
+                        </button>
+                        <button type="button" onclick="testSheetsConnection()" id="btn-test-conn"
+                            class="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold rounded-xl shadow-sm flex items-center gap-2 transition cursor-pointer">
+                            <i class="fa-solid fa-vial"></i>
+                            <span>Probar Conexión</span>
+                        </button>
+                        <button type="button" onclick="disconnectSheets()"
+                            class="px-3.5 py-2 bg-white hover:bg-rose-50 text-rose-600 border border-rose-200 text-xs font-bold rounded-xl transition cursor-pointer ml-auto">
+                            Desconectar
+                        </button>
+                    </div>
+                </div>
+
+                <div class="space-y-2.5">
+                    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                        <h4 class="text-xs font-extrabold uppercase tracking-wider text-slate-700">
+                            2. Código para Google Apps Script (<code class="text-emerald-700 bg-emerald-50 px-1.5 py-0.5 rounded">Code.gs</code>)
+                        </h4>
+                        <button type="button" onclick="copyAppsScriptCode()"
+                            class="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 bg-slate-800 hover:bg-slate-900 text-white text-xs font-bold rounded-lg transition cursor-pointer">
+                            <i class="fa-regular fa-copy"></i>
+                            <span>Copiar Código Code.gs</span>
+                        </button>
+                    </div>
+                    <p class="text-xs text-slate-600 leading-relaxed">
+                        Abre tu hoja de cálculo en Google Sheets &rarr; <strong>Extensiones &rarr; Apps Script</strong>, pega este código y haz clic en <strong>Implementar &rarr; Nueva implementación &rarr; Aplicación web</strong> (Ejecutar como: <em>Yo</em> / Quién tiene acceso: <em>Cualquier usuario</em>).
+                    </p>
+                    <pre id="apps-script-code" class="bg-slate-900 text-emerald-300 p-3.5 rounded-xl text-[11px] font-mono overflow-x-auto max-h-52 leading-relaxed select-all border border-slate-700"></pre>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Input oculto para importar archivos CSV -->
+    <input type="file" id="csv-file-input" accept=".csv,text/csv" class="hidden">
+
+    <!-- Contenido Principal -->
+    <main class="flex-grow max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
+
+        <!-- Panel de Resumen y KPIs en Tiempo Real -->
+        <section aria-label="Resumen de indicadores">
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                <!-- KPI 1: Total General de Pedidos -->
+                <div class="bg-white rounded-2xl p-5 shadow-sm border border-slate-200 flex flex-col justify-between relative overflow-hidden">
+                    <div class="flex items-start justify-between">
+                        <div>
+                            <p class="text-xs font-bold uppercase tracking-wider text-slate-500">Total Despachados</p>
+                            <h2 id="kpi-total-orders" class="text-3xl font-extrabold text-slate-900 mt-1">0</h2>
+                        </div>
+                        <div class="w-11 h-11 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center text-lg">
+                            <i class="fa-solid fa-boxes-stacked"></i>
+                        </div>
+                    </div>
+                    <div class="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between text-xs text-slate-500">
+                        <span>Suma Con Guía + Sin Guía</span>
+                        <span id="kpi-date-label" class="font-semibold text-slate-700">Hoy</span>
+                    </div>
+                </div>
+
+                <!-- KPI 2: Despachados CON Guía -->
+                <div class="bg-white rounded-2xl p-5 shadow-sm border border-slate-200 flex flex-col justify-between">
+                    <div class="flex items-start justify-between">
+                        <div>
+                            <p class="text-xs font-bold uppercase tracking-wider text-emerald-700">Con Guía</p>
+                            <div class="flex items-baseline gap-2 mt-1">
+                                <h2 id="kpi-with-guide" class="text-3xl font-extrabold text-emerald-600">0</h2>
+                                <span id="kpi-with-guide-pct" class="text-xs font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800">0%</span>
+                            </div>
+                        </div>
+                        <div class="w-11 h-11 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center text-lg">
+                            <i class="fa-solid fa-file-circle-check"></i>
+                        </div>
+                    </div>
+                    <div class="w-full bg-slate-100 rounded-full h-1.5 mt-4 overflow-hidden">
+                        <div id="bar-with-guide" class="bg-emerald-500 h-1.5 rounded-full transition-all duration-500" style="width: 0%"></div>
+                    </div>
+                </div>
+
+                <!-- KPI 3: Despachados SIN Guía -->
+                <div class="bg-white rounded-2xl p-5 shadow-sm border border-slate-200 flex flex-col justify-between">
+                    <div class="flex items-start justify-between">
+                        <div>
+                            <p class="text-xs font-bold uppercase tracking-wider text-amber-700">Sin Guía</p>
+                            <div class="flex items-baseline gap-2 mt-1">
+                                <h2 id="kpi-without-guide" class="text-3xl font-extrabold text-amber-600">0</h2>
+                                <span id="kpi-without-guide-pct" class="text-xs font-bold px-2 py-0.5 rounded-full bg-amber-100 text-amber-800">0%</span>
+                            </div>
+                        </div>
+                        <div class="w-11 h-11 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center text-lg">
+                            <i class="fa-solid fa-file-circle-xmark"></i>
+                        </div>
+                    </div>
+                    <div class="w-full bg-slate-100 rounded-full h-1.5 mt-4 overflow-hidden">
+                        <div id="bar-without-guide" class="bg-amber-500 h-1.5 rounded-full transition-all duration-500" style="width: 0%"></div>
+                    </div>
+                </div>
+
+                <!-- KPI 4: Carga Física y Tiempos -->
+                <div class="bg-white rounded-2xl p-5 shadow-sm border border-slate-200 flex flex-col justify-between">
+                    <div class="grid grid-cols-2 gap-2">
+                        <div>
+                            <p class="text-[11px] font-bold uppercase text-slate-400">Peso Total</p>
+                            <p id="kpi-total-weight" class="text-lg font-extrabold text-slate-800">0.00 <span class="text-xs font-medium text-slate-500">kg</span></p>
+                        </div>
+                        <div>
+                            <p class="text-[11px] font-bold uppercase text-slate-400">Metros Totales</p>
+                            <p id="kpi-total-meters" class="text-lg font-extrabold text-slate-800">0.00 <span class="text-xs font-medium text-slate-500">m</span></p>
+                        </div>
+                    </div>
+                    <div class="mt-3 pt-2.5 border-t border-slate-100 grid grid-cols-2 gap-2 text-xs">
+                        <div class="flex items-center gap-1.5 text-slate-600">
+                            <i class="fa-solid fa-cubes text-indigo-500"></i>
+                            <span>Compl.: <strong id="kpi-total-comp" class="text-slate-900">0</strong></span>
+                        </div>
+                        <div class="flex items-center gap-1.5 text-slate-600">
+                            <i class="fa-solid fa-stopwatch text-blue-500"></i>
+                            <span>Prom.: <strong id="kpi-avg-time" class="text-slate-900">0 min</strong></span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Barra de Rendimiento por Colaborador -->
+            <div class="mt-4 bg-white rounded-2xl p-4 shadow-sm border border-slate-200">
+                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div class="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-slate-500">
+                        <i class="fa-solid fa-users text-blue-600 text-sm"></i>
+                        <span>Despachos por Colaborador (GR201):</span>
+                    </div>
+                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 flex-grow max-w-3xl">
+                        <!-- Willy Villamar -->
+                        <div class="flex items-center justify-between bg-slate-50 px-3.5 py-2 rounded-xl border border-slate-200/80">
+                            <div class="flex items-center gap-2">
+                                <span class="w-7 h-7 rounded-full bg-blue-100 text-blue-700 font-bold text-xs flex items-center justify-center">WV</span>
+                                <span class="text-sm font-semibold text-slate-700">Willy Villamar</span>
+                            </div>
+                            <span id="stat-willy" class="text-sm font-extrabold text-blue-700 bg-blue-50 px-2.5 py-0.5 rounded-lg border border-blue-200">0</span>
+                        </div>
+                        <!-- Efren Rosales -->
+                        <div class="flex items-center justify-between bg-slate-50 px-3.5 py-2 rounded-xl border border-slate-200/80">
+                            <div class="flex items-center gap-2">
+                                <span class="w-7 h-7 rounded-full bg-indigo-100 text-indigo-700 font-bold text-xs flex items-center justify-center">ER</span>
+                                <span class="text-sm font-semibold text-slate-700">Efren Rosales</span>
+                            </div>
+                            <span id="stat-efren" class="text-sm font-extrabold text-indigo-700 bg-indigo-50 px-2.5 py-0.5 rounded-lg border border-indigo-200">0</span>
+                        </div>
+                        <!-- Cesar Pilligua -->
+                        <div class="flex items-center justify-between bg-slate-50 px-3.5 py-2 rounded-xl border border-slate-200/80">
+                            <div class="flex items-center gap-2">
+                                <span class="w-7 h-7 rounded-full bg-teal-100 text-teal-700 font-bold text-xs flex items-center justify-center">CP</span>
+                                <span class="text-sm font-semibold text-slate-700">Cesar Pilligua</span>
+                            </div>
+                            <span id="stat-cesar" class="text-sm font-extrabold text-teal-700 bg-teal-50 px-2.5 py-0.5 rounded-lg border border-teal-200">0</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- Grid Principal: Formulario a la Izquierda + Historial a la Derecha -->
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+
+            <!-- Formulario de Registro de Despacho -->
+            <section class="lg:col-span-4 bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
+                <div id="form-header" class="bg-slate-800 text-white px-5 py-4 flex items-center justify-between">
+                    <div class="flex items-center gap-2.5">
+                        <i id="form-header-icon" class="fa-solid fa-clipboard-list text-blue-400 text-lg"></i>
+                        <h2 id="form-title" class="font-bold text-base">Nuevo Registro de Despacho</h2>
+                    </div>
+                    <span class="text-xs font-semibold bg-slate-700 text-slate-200 px-2.5 py-1 rounded-md">GR201</span>
+                </div>
+
+                <form id="dispatch-form" class="p-5 space-y-4">
+                    <input type="hidden" id="edit-id" value="">
+
+                    <!-- Número de Orden -->
+                    <div>
+                        <label for="order-number" class="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1.5">
+                            Número de Orden <span class="text-rose-500">*</span>
+                        </label>
+                        <div class="relative">
+                            <span class="absolute inset-y-0 left-0 pl-3.5 flex items-center text-slate-400">
+                                <i class="fa-solid fa-hashtag"></i>
+                            </span>
+                            <input type="text" id="order-number" required placeholder="Ej: ORD-45890"
+                                class="w-full pl-10 pr-4 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-sm font-semibold text-slate-900 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition">
+                        </div>
+                    </div>
+
+                    <!-- Colaborador que despacha -->
+                    <div>
+                        <label for="collaborator" class="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1.5">
+                            Colaborador que Despacha <span class="text-rose-500">*</span>
+                        </label>
+                        <div class="relative">
+                            <span class="absolute inset-y-0 left-0 pl-3.5 flex items-center text-slate-400">
+                                <i class="fa-solid fa-user-check"></i>
+                            </span>
+                            <select id="collaborator" required
+                                class="w-full pl-10 pr-8 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-sm font-semibold text-slate-900 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition appearance-none">
+                                <option value="" disabled selected>Seleccione colaborador...</option>
+                                <option value="Willy Villamar">Willy Villamar</option>
+                                <option value="Efren Rosales">Efren Rosales</option>
+                                <option value="Cesar Pilligua">Cesar Pilligua</option>
+                            </select>
+                            <span class="absolute inset-y-0 right-0 pr-3.5 flex items-center pointer-events-none text-slate-400">
+                                <i class="fa-solid fa-chevron-down text-xs"></i>
+                            </span>
+                        </div>
+                    </div>
+
+                    <!-- Estado de Guía -->
+                    <div>
+                        <label class="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1.5">
+                            Estado de Guía <span class="text-rose-500">*</span>
+                        </label>
+                        <div class="grid grid-cols-2 gap-2.5">
+                            <label class="cursor-pointer">
+                                <input type="radio" name="guide-status" value="Con Guía" class="peer sr-only" checked>
+                                <div class="flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl border-2 border-slate-200 bg-slate-50 text-slate-600 font-bold text-sm peer-checked:border-emerald-600 peer-checked:bg-emerald-50 peer-checked:text-emerald-700 transition select-none">
+                                    <i class="fa-solid fa-circle-check"></i>
+                                    <span>Con Guía</span>
+                                </div>
+                            </label>
+                            <label class="cursor-pointer">
+                                <input type="radio" name="guide-status" value="Sin Guía" class="peer sr-only">
+                                <div class="flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl border-2 border-slate-200 bg-slate-50 text-slate-600 font-bold text-sm peer-checked:border-amber-500 peer-checked:bg-amber-50 peer-checked:text-amber-700 transition select-none">
+                                    <i class="fa-solid fa-circle-xmark"></i>
+                                    <span>Sin Guía</span>
+                                </div>
+                            </label>
+                        </div>
+                    </div>
+
+                    <!-- Número de Guía -->
+                    <div id="guide-number-container" class="transition-all duration-200">
+                        <label for="guide-number" class="block text-xs font-bold uppercase tracking-wider text-emerald-700 mb-1.5">
+                            Número de Guía <span class="text-slate-400 font-normal lowercase">(opcional)</span>
+                        </label>
+                        <div class="relative">
+                            <span class="absolute inset-y-0 left-0 pl-3.5 flex items-center text-emerald-600">
+                                <i class="fa-solid fa-barcode"></i>
+                            </span>
+                            <input type="text" id="guide-number" placeholder="Ej: GUIA-0019283"
+                                class="w-full pl-10 pr-4 py-2 bg-emerald-50/40 border border-emerald-200 rounded-xl text-sm font-medium text-slate-900 focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500 transition">
+                        </div>
+                    </div>
+
+                    <!-- Peso, Metros y Complementarios -->
+                    <div class="grid grid-cols-3 gap-2.5">
+                        <div>
+                            <label for="weight" class="block text-[11px] font-bold uppercase tracking-wider text-slate-600 mb-1">
+                                Peso (kg) <span class="text-rose-500">*</span>
+                            </label>
+                            <input type="number" id="weight" step="0.01" min="0" required placeholder="0.00"
+                                class="w-full px-3 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-sm font-semibold text-slate-900 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500 transition">
+                        </div>
+                        <div>
+                            <label for="meters" class="block text-[11px] font-bold uppercase tracking-wider text-slate-600 mb-1">
+                                Metros (m) <span class="text-rose-500">*</span>
+                            </label>
+                            <input type="number" id="meters" step="0.01" min="0" required placeholder="0.00"
+                                class="w-full px-3 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-sm font-semibold text-slate-900 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500 transition">
+                        </div>
+                        <div>
+                            <label for="complementary" class="block text-[11px] font-bold uppercase tracking-wider text-slate-600 mb-1">
+                                Complem.
+                            </label>
+                            <input type="number" id="complementary" step="1" min="0" value="0" required
+                                class="w-full px-3 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-sm font-semibold text-slate-900 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500 transition">
+                        </div>
+                    </div>
+
+                    <!-- Horas de Inicio y Fin -->
+                    <div class="bg-slate-50 p-3.5 rounded-xl border border-slate-200 space-y-3">
+                        <div class="flex items-center justify-between">
+                            <span class="text-xs font-bold uppercase tracking-wider text-slate-600">Tiempos de Despacho</span>
+                            <span id="duration-preview" class="text-xs font-bold px-2 py-0.5 rounded-md bg-blue-100 text-blue-800">
+                                Duración: -- min
+                            </span>
+                        </div>
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                            <div>
+                                <label for="start-time" class="block text-xs font-semibold text-slate-600 mb-1">
+                                    Hora Inicio <span class="text-rose-500">*</span>
+                                </label>
+                                <div class="flex gap-1.5">
+                                    <input type="time" id="start-time" required
+                                        class="w-full px-2.5 py-2 bg-white border border-slate-300 rounded-lg text-sm font-semibold text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500">
+                                    <button type="button" onclick="setNowTime('start-time')" title="Poner hora actual"
+                                        class="px-2.5 py-2 bg-blue-600 hover:bg-blue-700 active:scale-95 text-white text-xs font-bold rounded-lg transition shrink-0">
+                                        Ahora
+                                    </button>
+                                </div>
+                            </div>
+                            <div>
+                                <label for="end-time" class="block text-xs font-semibold text-slate-600 mb-1">
+                                    Hora Fin <span class="text-rose-500">*</span>
+                                </label>
+                                <div class="flex gap-1.5">
+                                    <input type="time" id="end-time" required
+                                        class="w-full px-2.5 py-2 bg-white border border-slate-300 rounded-lg text-sm font-semibold text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500">
+                                    <button type="button" onclick="setNowTime('end-time')" title="Poner hora actual"
+                                        class="px-2.5 py-2 bg-blue-600 hover:bg-blue-700 active:scale-95 text-white text-xs font-bold rounded-lg transition shrink-0">
+                                        Ahora
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Observaciones -->
+                    <div>
+                        <label for="observations" class="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1.5">
+                            Observaciones
+                        </label>
+                        <textarea id="observations" rows="2" placeholder="Novedades del pedido, transporte, estado de carga..."
+                            class="w-full px-3.5 py-2 bg-slate-50 border border-slate-300 rounded-xl text-sm text-slate-900 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500 transition resize-none"></textarea>
+                    </div>
+
+                    <!-- Botones de Acción del Formulario -->
+                    <div class="pt-2 flex flex-col sm:flex-row gap-2.5">
+                        <button type="submit" id="submit-btn"
+                            class="w-full py-3 px-4 bg-blue-600 hover:bg-blue-700 active:scale-[0.99] text-white font-bold text-sm rounded-xl shadow-md shadow-blue-600/20 flex items-center justify-center gap-2 transition cursor-pointer">
+                            <i class="fa-solid fa-plus-circle text-base"></i>
+                            <span id="submit-btn-text">Registrar Despacho</span>
+                        </button>
+                        <button type="button" id="cancel-edit-btn" onclick="cancelEdit()"
+                            class="hidden py-3 px-4 bg-slate-200 hover:bg-slate-300 text-slate-700 font-bold text-sm rounded-xl transition cursor-pointer">
+                            Cancelar
+                        </button>
+                    </div>
+                </form>
+            </section>
+
+            <!-- Tabla / Historial de Despachos -->
+            <section class="lg:col-span-8 space-y-4">
+                <div class="bg-white rounded-2xl p-4 shadow-sm border border-slate-200 space-y-3">
+                    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                        <div class="flex items-center gap-2">
+                            <h2 class="font-bold text-slate-800 text-base">Historial de Despachos</h2>
+                            <span id="filtered-count-badge" class="text-xs font-bold px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-600">0 registros</span>
+                        </div>
+                        <div class="flex flex-wrap items-center gap-2">
+                            <button type="button" onclick="copyWhatsAppSummary()"
+                                class="flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 px-3 py-2 bg-emerald-600 hover:bg-emerald-700 active:scale-95 text-white text-xs font-bold rounded-xl shadow-sm transition cursor-pointer">
+                                <i class="fa-brands fa-whatsapp text-base"></i>
+                                <span>Copiar WhatsApp</span>
+                            </button>
+                            <button type="button" onclick="triggerCSVImport()"
+                                class="flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 px-3 py-2 bg-blue-600 hover:bg-blue-700 active:scale-95 text-white text-xs font-bold rounded-xl shadow-sm transition cursor-pointer">
+                                <i class="fa-solid fa-file-import text-sm"></i>
+                                <span>Importar CSV</span>
+                            </button>
+                            <button type="button" onclick="exportToCSV()"
+                                class="flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 px-3 py-2 bg-slate-800 hover:bg-slate-900 active:scale-95 text-white text-xs font-bold rounded-xl shadow-sm transition cursor-pointer">
+                                <i class="fa-solid fa-file-excel text-sm text-emerald-400"></i>
+                                <span>Exportar CSV</span>
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Buscador y Filtros -->
+                    <div class="grid grid-cols-1 sm:grid-cols-12 gap-2.5 pt-2 border-t border-slate-100">
+                        <div class="sm:col-span-5 relative">
+                            <span class="absolute inset-y-0 left-0 pl-3 flex items-center text-slate-400">
+                                <i class="fa-solid fa-magnifying-glass text-xs"></i>
+                            </span>
+                            <input type="text" id="search-input" placeholder="Buscar N° orden, guía u obs..."
+                                class="w-full pl-8 pr-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-medium text-slate-800 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500">
+                        </div>
+                        <div class="sm:col-span-4">
+                            <select id="filter-collaborator"
+                                class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold text-slate-700 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500">
+                                <option value="ALL">Todos los colaboradores</option>
+                                <option value="Willy Villamar">Willy Villamar</option>
+                                <option value="Efren Rosales">Efren Rosales</option>
+                                <option value="Cesar Pilligua">Cesar Pilligua</option>
+                            </select>
+                        </div>
+                        <div class="sm:col-span-3">
+                            <select id="filter-guide"
+                                class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold text-slate-700 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500">
+                                <option value="ALL">Todas las guías</option>
+                                <option value="Con Guía">Solo Con Guía</option>
+                                <option value="Sin Guía">Solo Sin Guía</option>
+                            </select>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Contenedor de Tabla Responsiva -->
+                <div class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
+                    <div class="overflow-x-auto custom-scrollbar">
+                        <table class="w-full text-left border-collapse">
+                            <thead>
+                                <tr class="bg-slate-50 border-b border-slate-200 text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                                    <th class="py-3.5 px-4">Orden / Guía</th>
+                                    <th class="py-3.5 px-3">Colaborador</th>
+                                    <th class="py-3.5 px-3">Estado</th>
+                                    <th class="py-3.5 px-3 text-right">Carga</th>
+                                    <th class="py-3.5 px-3 text-center">Horario</th>
+                                    <th class="py-3.5 px-3">Observaciones</th>
+                                    <th class="py-3.5 px-4 text-center">Acciones</th>
+                                </tr>
+                            </thead>
+                            <tbody id="records-table-body" class="divide-y divide-slate-100 text-sm">
+                            </tbody>
+                        </table>
+                    </div>
+
+                    <!-- Estado Vacío -->
+                    <div id="empty-state" class="hidden py-12 px-4 text-center">
+                        <div class="w-16 h-16 rounded-2xl bg-slate-100 text-slate-400 flex items-center justify-center mx-auto mb-3 text-2xl">
+                            <i class="fa-solid fa-truck-ramp-box"></i>
+                        </div>
+                        <h3 class="text-base font-bold text-slate-800">No hay despachos registrados</h3>
+                        <p class="text-xs text-slate-500 max-w-sm mx-auto mt-1">
+                            No se encontraron registros para la fecha o filtros seleccionados. Utiliza el formulario para ingresar el primer despacho de la bodega GR201.
+                        </p>
+                    </div>
+
+                    <!-- Pie de Tabla -->
+                    <div id="table-footer" class="bg-slate-50 px-4 py-3 border-t border-slate-200 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600">
+                        <div class="flex flex-wrap items-center gap-4">
+                            <span>Mostrando: <strong id="footer-count" class="text-slate-900">0</strong></span>
+                            <span>Peso vista: <strong id="footer-weight" class="text-slate-900">0.00 kg</strong></span>
+                            <span>Metros vista: <strong id="footer-meters" class="text-slate-900">0.00 m</strong></span>
+                            <span>Compl. vista: <strong id="footer-comp" class="text-slate-900">0</strong></span>
+                        </div>
+                        <button type="button" onclick="confirmClearDay()" class="text-rose-600 hover:text-rose-800 font-semibold hover:underline cursor-pointer">
+                            Limpiar registros de esta fecha
+                        </button>
+                    </div>
+                </div>
+            </section>
+        </div>
+    </main>
+
+    <!-- Pie de Página -->
+    <footer class="bg-white border-t border-slate-200 mt-10 py-4 px-4 text-center text-xs text-slate-500">
+        Sistema de Control Logístico &bull; <strong class="text-slate-700">Bodega GR201</strong> &bull; Respaldo local + Sincronización Google Sheets
+    </footer>
+
+    <!-- Lógica de la Aplicación -->
+    <script>
+        const STORAGE_KEY = 'gr201_dispatch_records_v1';
+        const GAS_URL_KEY = 'gr201_google_sheets_url_v1';
+        const SYNC_QUEUE_KEY = 'gr201_sync_queue_v1';
+        const DEFAULT_GAS_URL = 'https://script.google.com/macros/s/AKfycbzDAip6siwMJ-PlNrRp0M-SvRk-g_l_jRifhY5GGBqAASPnk88NSnjryw81PVpadxB6/exec';
+
+        const APPS_SCRIPT_TEMPLATE = `var SHEET_NAME = 'Despachos_GR201';
+var HEADERS = [
+  'ID', 'Bodega', 'Fecha', 'Numero_Orden', 'Colaborador',
+  'Estado_Guia', 'Numero_Guia', 'Peso_kg', 'Metros_m',
+  'Complementarios', 'Hora_Inicio', 'Hora_Fin', 'Duracion_min',
+  'Observaciones', 'Actualizado'
+];
+
+function getOrCreateSheet() {
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var sheet = ss.getSheetByName(SHEET_NAME);
+  if (!sheet) {
+    sheet = ss.insertSheet(SHEET_NAME);
+    sheet.appendRow(HEADERS);
+    sheet.getRange(1, 1, 1, HEADERS.length).setFontWeight('bold').setBackground('#0f172a').setFontColor('#ffffff');
+    sheet.setFrozenRows(1);
+  }
+  return sheet;
+}
+
+function doGet(e) {
+  try {
+    var action = (e && e.parameter && e.parameter.action) ? e.parameter.action : 'getAll';
+    var sheet = getOrCreateSheet();
+    if (action === 'ping') {
+      return jsonResponse({ status: 'ok', message: 'Conexion exitosa con Bodega GR201', sheet: SHEET_NAME });
+    }
+    var data = sheet.getDataRange().getValues();
+    var records = [];
+    for (var i = 1; i < data.length; i++) {
+      var row = data[i];
+      if (!row[0]) continue;
+      records.push({
+        id: String(row[0]),
+        warehouse: String(row[1] || 'GR201'),
+        date: formatDateCell(row[2]),
+        orderNumber: String(row[3] || ''),
+        collaborator: String(row[4] || ''),
+        guideStatus: String(row[5] || 'Con Guía'),
+        guideNumber: String(row[6] || ''),
+        weight: Number(row[7]) || 0,
+        meters: Number(row[8]) || 0,
+        complementary: parseInt(row[9], 10) || 0,
+        startTime: formatTimeCell(row[10]),
+        endTime: formatTimeCell(row[11]),
+        durationMinutes: Number(row[12]) || 0,
+        observations: String(row[13] || '')
+      });
+    }
+    return jsonResponse({ status: 'ok', records: records });
+  } catch (err) {
+    return jsonResponse({ status: 'error', message: err.toString() });
+  }
+}
+
+function doPost(e) {
+  try {
+    var payload = JSON.parse(e.postData.contents);
+    var action = payload.action || 'upsert';
+    var sheet = getOrCreateSheet();
+    var data = sheet.getDataRange().getValues();
+
+    if (action === 'upsert' && payload.record) {
+      var r = payload.record;
+      var rowValues = [
+        r.id, r.warehouse || 'GR201', r.date, r.orderNumber, r.collaborator,
+        r.guideStatus, r.guideNumber || '', Number(r.weight) || 0, Number(r.meters) || 0,
+        parseInt(r.complementary, 10) || 0, r.startTime, r.endTime, Number(r.durationMinutes) || 0,
+        r.observations || '', new Date().toISOString()
+      ];
+      var rowIndex = -1;
+      for (var i = 1; i < data.length; i++) {
+        if (String(data[i][0]) === String(r.id)) { rowIndex = i + 1; break; }
+      }
+      if (rowIndex > 0) {
+        sheet.getRange(rowIndex, 1, 1, rowValues.length).setValues([rowValues]);
+      } else {
+        sheet.appendRow(rowValues);
+      }
+      return jsonResponse({ status: 'ok', action: 'upsert', id: r.id });
+    }
+
+    if (action === 'delete' && payload.id) {
+      for (var j = data.length - 1; j >= 1; j--) {
+        if (String(data[j][0]) === String(payload.id)) {
+          sheet.deleteRow(j + 1);
+          break;
+        }
+      }
+      return jsonResponse({ status: 'ok', action: 'delete', id: payload.id });
+    }
+
+    if (action === 'clearDate' && payload.date) {
+      for (var k = data.length - 1; k >= 1; k--) {
+        if (formatDateCell(data[k][2]) === String(payload.date)) {
+          sheet.deleteRow(k + 1);
+        }
+      }
+      return jsonResponse({ status: 'ok', action: 'clearDate', date: payload.date });
+    }
+
+    return jsonResponse({ status: 'error', message: 'Accion no reconocida' });
+  } catch (err) {
+    return jsonResponse({ status: 'error', message: err.toString() });
+  }
+}
+
+function formatDateCell(val) {
+  if (val instanceof Date) {
+    return Utilities.formatDate(val, Session.getScriptTimeZone(), 'yyyy-MM-dd');
+  }
+  return String(val || '').trim();
+}
+
+function formatTimeCell(val) {
+  if (val instanceof Date) {
+    return Utilities.formatDate(val, Session.getScriptTimeZone(), 'HH:mm');
+  }
+  return String(val || '').trim();
+}
+
+function jsonResponse(obj) {
+  return ContentService.createTextOutput(JSON.stringify(obj)).setMimeType(ContentService.MimeType.JSON);
+}`;
+
+        let records = [];
+        let syncQueue = [];
+        let gasUrl = DEFAULT_GAS_URL;
+        let pendingConfirmCallback = null;
+
+        const operationalDateInput = document.getElementById('operational-date');
+        const dispatchForm = document.getElementById('dispatch-form');
+        const guideRadios = document.querySelectorAll('input[name="guide-status"]');
+        const guideNumberContainer = document.getElementById('guide-number-container');
+        const guideNumberInput = document.getElementById('guide-number');
+        const startTimeInput = document.getElementById('start-time');
+        const endTimeInput = document.getElementById('end-time');
+        const durationPreview = document.getElementById('duration-preview');
+
+        window.addEventListener('DOMContentLoaded', () => {
+            document.getElementById('apps-script-code').textContent = APPS_SCRIPT_TEMPLATE;
+            initDateAndClock();
+            loadRecords();
+            loadSheetsConfig();
+            setupEventListeners();
+            renderApp();
+
+            if (gasUrl) {
+                flushSyncQueue().then(() => loadFromGoogleSheets(false));
+            }
+        });
+
+        function initDateAndClock() {
+            const now = new Date();
+            const year = now.getFullYear();
+            const month = String(now.getMonth() + 1).padStart(2, '0');
+            const day = String(now.getDate()).padStart(2, '0');
+            operationalDateInput.value = `${year}-${month}-${day}`;
+
+            updateClock();
+            setInterval(updateClock, 1000);
+        }
+
+        function updateClock() {
+            const now = new Date();
+            const timeStr = now.toLocaleTimeString('es-EC', { hour12: false });
+            document.getElementById('live-clock').textContent = timeStr;
+
+            const hour = now.getHours();
+            const shiftBadge = document.getElementById('shift-badge');
+            let shiftName = 'Turno Diurno';
+            if (hour >= 14 && hour < 22) shiftName = 'Turno Vespertino';
+            else if (hour >= 22 || hour < 6) shiftName = 'Turno Nocturno';
+
+            shiftBadge.innerHTML = `<span class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span><span>${shiftName}</span>`;
+        }
+
+        function setupEventListeners() {
+            operationalDateInput.addEventListener('change', () => {
+                cancelEdit();
+                renderApp();
+            });
+
+            guideRadios.forEach(radio => {
+                radio.addEventListener('change', (e) => {
+                    toggleGuideNumberField(e.target.value);
+                });
+            });
+
+            startTimeInput.addEventListener('input', updateDurationPreview);
+            endTimeInput.addEventListener('input', updateDurationPreview);
+            dispatchForm.addEventListener('submit', handleFormSubmit);
+
+            document.getElementById('search-input').addEventListener('input', renderTable);
+            document.getElementById('filter-collaborator').addEventListener('change', renderTable);
+            document.getElementById('filter-guide').addEventListener('change', renderTable);
+
+            document.getElementById('modal-cancel').addEventListener('click', closeConfirmModal);
+            document.getElementById('modal-confirm').addEventListener('click', () => {
+                if (typeof pendingConfirmCallback === 'function') {
+                    pendingConfirmCallback();
+                }
+                closeConfirmModal();
+            });
+
+            document.getElementById('csv-file-input').addEventListener('change', handleCSVFileImport);
+        }
+
+        function loadRecords() {
+            try {
+                const raw = localStorage.getItem(STORAGE_KEY);
+                records = raw ? JSON.parse(raw) : [];
+                const rawQueue = localStorage.getItem(SYNC_QUEUE_KEY);
+                syncQueue = rawQueue ? JSON.parse(rawQueue) : [];
+            } catch (e) {
+                console.error('Error leyendo localStorage:', e);
+                records = [];
+                syncQueue = [];
+            }
+        }
+
+        function saveRecords() {
+            try {
+                localStorage.setItem(STORAGE_KEY, JSON.stringify(records));
+            } catch (e) {
+                showToast('Error al guardar en el navegador', 'error');
+            }
+        }
+
+        function saveSyncQueue() {
+            try {
+                localStorage.setItem(SYNC_QUEUE_KEY, JSON.stringify(syncQueue));
+                updateQueueUI();
+            } catch (e) {
+                console.error('Error guardando cola de sincronización:', e);
+            }
+        }
+
+        function loadSheetsConfig() {
+            const savedUrl = localStorage.getItem(GAS_URL_KEY);
+            if (savedUrl === null) {
+                gasUrl = DEFAULT_GAS_URL;
+                localStorage.setItem(GAS_URL_KEY, gasUrl);
+            } else {
+                gasUrl = savedUrl || DEFAULT_GAS_URL;
+            }
+            document.getElementById('gas-url-input').value = gasUrl;
+            updateSyncUI(gasUrl ? 'connected' : 'local');
+            updateQueueUI();
+        }
+
+        function openSheetsModal() {
+            document.getElementById('gas-url-input').value = gasUrl;
+            const modal = document.getElementById('sheets-modal');
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+        }
+
+        function closeSheetsModal() {
+            const modal = document.getElementById('sheets-modal');
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+        }
+
+        function saveSheetsConfig() {
+            const inputUrl = document.getElementById('gas-url-input').value.trim();
+            if (!inputUrl) {
+                showToast('Pega la URL de implementación de Google Apps Script', 'error');
+                return;
+            }
+            if (!inputUrl.startsWith('https://script.google.com/')) {
+                showToast('La URL debe comenzar con https://script.google.com/', 'error');
+                return;
+            }
+
+            gasUrl = inputUrl;
+            localStorage.setItem(GAS_URL_KEY, gasUrl);
+            updateSyncUI('connected');
+            showToast('URL de Google Sheets guardada', 'success');
+            closeSheetsModal();
+
+            flushSyncQueue().then(() => loadFromGoogleSheets(true));
+        }
+
+        function disconnectSheets() {
+            gasUrl = '';
+            localStorage.setItem(GAS_URL_KEY, '');
+            document.getElementById('gas-url-input').value = '';
+            updateSyncUI('local');
+            showToast('Desconectado de Google Sheets (Modo Local)', 'info');
+            closeSheetsModal();
+        }
+
+        async function testSheetsConnection() {
+            const testUrl = document.getElementById('gas-url-input').value.trim();
+            if (!testUrl) {
+                showToast('Ingresa primero la URL de Apps Script', 'error');
+                return;
+            }
+
+            const btn = document.getElementById('btn-test-conn');
+            const originalHtml = btn.innerHTML;
+            btn.disabled = true;
+            btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i><span>Probando...</span>';
+
+            try {
+                const separator = testUrl.includes('?') ? '&' : '?';
+                const response = await fetch(`${testUrl}${separator}action=ping`, {
+                    method: 'GET',
+                    redirect: 'follow'
+                });
+                const data = await response.json();
+                if (data && data.status === 'ok') {
+                    showToast('¡Conexión exitosa con Google Sheets!', 'success');
+                    document.getElementById('modal-conn-badge').textContent = 'Conexión Verificada';
+                    document.getElementById('modal-conn-badge').className = 'text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800';
+                } else {
+                    throw new Error(data.message || 'Respuesta inesperada');
+                }
+            } catch (err) {
+                console.error('Error probando conexión:', err);
+                showToast('No se pudo conectar. Revisa permisos "Cualquier usuario"', 'error');
+                document.getElementById('modal-conn-badge').textContent = 'Error de conexión';
+                document.getElementById('modal-conn-badge').className = 'text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-rose-100 text-rose-800';
+            } finally {
+                btn.disabled = false;
+                btn.innerHTML = originalHtml;
+            }
+        }
+
+        function copyAppsScriptCode() {
+            const textArea = document.createElement('textarea');
+            textArea.value = APPS_SCRIPT_TEMPLATE;
+            textArea.style.position = 'fixed';
+            textArea.style.left = '-9999px';
+            document.body.appendChild(textArea);
+            textArea.select();
+            try {
+                document.execCommand('copy');
+                showToast('Código Code.gs copiado al portapapeles', 'success');
+            } catch (err) {
+                showToast('No se pudo copiar el código', 'error');
+            } finally {
+                document.body.removeChild(textArea);
+            }
+        }
+
+        function updateSyncUI(state) {
+            const dot = document.getElementById('sync-status-dot');
+            const text = document.getElementById('sync-status-text');
+            const pullBtn = document.getElementById('btn-sync-pull');
+            const modalBadge = document.getElementById('modal-conn-badge');
+
+            if (!gasUrl || state === 'local') {
+                dot.className = 'w-2.5 h-2.5 rounded-full bg-slate-400';
+                text.textContent = 'Modo Local';
+                text.className = 'text-slate-300';
+                pullBtn.classList.add('hidden');
+                pullBtn.classList.remove('flex');
+                if (modalBadge) {
+                    modalBadge.textContent = 'No configurado';
+                    modalBadge.className = 'text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-slate-200 text-slate-600';
+                }
+                return;
+            }
+
+            pullBtn.classList.remove('hidden');
+            pullBtn.classList.add('flex');
+
+            if (state === 'syncing') {
+                dot.className = 'w-2.5 h-2.5 rounded-full bg-amber-400 animate-ping';
+                text.textContent = 'Guardando...';
+                text.className = 'text-amber-300';
+            } else if (state === 'error') {
+                dot.className = 'w-2.5 h-2.5 rounded-full bg-rose-500';
+                text.textContent = 'Error Sync';
+                text.className = 'text-rose-300';
+                if (modalBadge) {
+                    modalBadge.textContent = 'Error de sincronización';
+                    modalBadge.className = 'text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-rose-100 text-rose-800';
+                }
+            } else {
+                dot.className = 'w-2.5 h-2.5 rounded-full bg-emerald-400';
+                text.textContent = 'Sheets Conectado';
+                text.className = 'text-emerald-300';
+                if (modalBadge) {
+                    modalBadge.textContent = 'Conectado a Google Sheets';
+                    modalBadge.className = 'text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800';
+                }
+            }
+        }
+
+        function updateQueueUI() {
+            const retryBtn = document.getElementById('btn-retry-queue');
+            const label = document.getElementById('queue-count-label');
+            if (gasUrl && syncQueue.length > 0) {
+                retryBtn.classList.remove('hidden');
+                retryBtn.classList.add('flex');
+                label.textContent = `${syncQueue.length} pend.`;
+            } else {
+                retryBtn.classList.add('hidden');
+                retryBtn.classList.remove('flex');
+            }
+        }
+
+        async function syncToGoogleSheets(payload, enqueueOnFail = true) {
+            if (!gasUrl) return false;
+
+            updateSyncUI('syncing');
+            try {
+                const response = await fetch(gasUrl, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'text/plain;charset=utf-8'
+                    },
+                    body: JSON.stringify(payload),
+                    redirect: 'follow'
+                });
+                const result = await response.json();
+                if (result && result.status === 'ok') {
+                    updateSyncUI('connected');
+                    return true;
+                } else {
+                    throw new Error(result.message || 'Error en respuesta de Apps Script');
+                }
+            } catch (err) {
+                console.warn('Fallo al sincronizar con Google Sheets, guardando en cola offline:', err);
+                updateSyncUI('error');
+                if (enqueueOnFail) {
+                    syncQueue.push(payload);
+                    saveSyncQueue();
+                }
+                return false;
+            }
+        }
+
+        async function flushSyncQueue() {
+            if (!gasUrl || syncQueue.length === 0) return;
+
+            const pending = [...syncQueue];
+            syncQueue = [];
+            saveSyncQueue();
+
+            let failedItems = [];
+            for (const item of pending) {
+                const ok = await syncToGoogleSheets(item, false);
+                if (!ok) {
+                    failedItems.push(item);
+                }
+            }
+
+            if (failedItems.length > 0) {
+                syncQueue = [...failedItems, ...syncQueue];
+                saveSyncQueue();
+            } else {
+                showToast('Cambios pendientes sincronizados con Google Sheets', 'success');
+            }
+        }
+
+        async function loadFromGoogleSheets(notifyUser = true) {
+            if (!gasUrl) {
+                openSheetsModal();
+                return;
+            }
+
+            const pullIcon = document.getElementById('sync-pull-icon');
+            if (pullIcon) pullIcon.classList.add('fa-spin');
+            updateSyncUI('syncing');
+
+            try {
+                const separator = gasUrl.includes('?') ? '&' : '?';
+                const response = await fetch(`${gasUrl}${separator}action=getAll`, {
+                    method: 'GET',
+                    redirect: 'follow'
+                });
+                const data = await response.json();
+
+                if (data && data.status === 'ok' && Array.isArray(data.records)) {
+                    const remoteMap = new Map();
+                    data.records.forEach(r => {
+                        if (r.id) remoteMap.set(String(r.id), r);
+                    });
+
+                    const pendingIds = new Set(
+                        syncQueue.filter(q => q.record && q.record.id).map(q => String(q.record.id))
+                    );
+
+                    const merged = [...data.records];
+                    records.forEach(localRec => {
+                        if (!remoteMap.has(String(localRec.id)) && pendingIds.has(String(localRec.id))) {
+                            merged.push(localRec);
+                        }
+                    });
+
+                    records = merged.reverse();
+                    saveRecords();
+                    renderApp();
+                    updateSyncUI('connected');
+
+                    if (notifyUser) {
+                        showToast(`Sincronizado: ${data.records.length} registros cargados desde Google Sheets`, 'success');
+                    }
+                } else {
+                    throw new Error(data.message || 'Formato inválido desde Sheets');
+                }
+            } catch (err) {
+                console.error('Error cargando desde Google Sheets:', err);
+                updateSyncUI('error');
+                if (notifyUser) {
+                    showToast('Error al cargar datos desde Google Sheets', 'error');
+                }
+            } finally {
+                if (pullIcon) pullIcon.classList.remove('fa-spin');
+            }
+        }
+
+        function handleFormSubmit(e) {
+            e.preventDefault();
+
+            const editId = document.getElementById('edit-id').value;
+            const orderNumber = document.getElementById('order-number').value.trim().toUpperCase();
+            const collaborator = document.getElementById('collaborator').value;
+            const guideStatus = document.querySelector('input[name="guide-status"]:checked').value;
+            const guideNumber = guideStatus === 'Con Guía' ? guideNumberInput.value.trim().toUpperCase() : '';
+            const weight = parseFloat(document.getElementById('weight').value) || 0;
+            const meters = parseFloat(document.getElementById('meters').value) || 0;
+            const complementary = parseInt(document.getElementById('complementary').value, 10) || 0;
+            const startTime = startTimeInput.value;
+            const endTime = endTimeInput.value;
+            const observations = document.getElementById('observations').value.trim();
+            const date = operationalDateInput.value;
+
+            if (!orderNumber || !collaborator || !startTime || !endTime) {
+                showToast('Por favor completa todos los campos obligatorios', 'error');
+                return;
+            }
+
+            const durationMinutes = calculateDurationMinutes(startTime, endTime);
+            let recordToSync = null;
+
+            if (editId) {
+                const index = records.findIndex(r => r.id === editId);
+                if (index !== -1) {
+                    records[index] = {
+                        ...records[index],
+                        date,
+                        orderNumber,
+                        collaborator,
+                        guideStatus,
+                        guideNumber,
+                        weight,
+                        meters,
+                        complementary,
+                        startTime,
+                        endTime,
+                        durationMinutes,
+                        observations,
+                        updatedAt: new Date().toISOString()
+                    };
+                    recordToSync = records[index];
+                    showToast(`Orden ${orderNumber} actualizada correctamente`, 'success');
+                }
+                cancelEdit();
+            } else {
+                const newRecord = {
+                    id: 'DSP-' + Date.now() + '-' + Math.random().toString(36).substr(2, 5),
+                    warehouse: 'GR201',
+                    date,
+                    orderNumber,
+                    collaborator,
+                    guideStatus,
+                    guideNumber,
+                    weight,
+                    meters,
+                    complementary,
+                    startTime,
+                    endTime,
+                    durationMinutes,
+                    observations,
+                    createdAt: new Date().toISOString()
+                };
+                records.unshift(newRecord);
+                recordToSync = newRecord;
+                showToast(`Orden ${orderNumber} registrada en GR201`, 'success');
+                resetFormFields();
+            }
+
+            saveRecords();
+            renderApp();
+
+            if (recordToSync && gasUrl) {
+                syncToGoogleSheets({ action: 'upsert', record: recordToSync });
+            }
+        }
+
+        function setNowTime(inputId) {
+            const now = new Date();
+            const hours = String(now.getHours()).padStart(2, '0');
+            const minutes = String(now.getMinutes()).padStart(2, '0');
+            document.getElementById(inputId).value = `${hours}:${minutes}`;
+            updateDurationPreview();
+        }
+
+        function calculateDurationMinutes(startStr, endStr) {
+            if (!startStr || !endStr) return null;
+            const [sh, sm] = startStr.split(':').map(Number);
+            const [eh, em] = endStr.split(':').map(Number);
+            let startMins = sh * 60 + sm;
+            let endMins = eh * 60 + em;
+
+            if (endMins < startMins) {
+                endMins += 24 * 60;
+            }
+            return endMins - startMins;
+        }
+
+        function updateDurationPreview() {
+            const mins = calculateDurationMinutes(startTimeInput.value, endTimeInput.value);
+            if (mins === null) {
+                durationPreview.textContent = 'Duración: -- min';
+                durationPreview.className = 'text-xs font-bold px-2 py-0.5 rounded-md bg-slate-200 text-slate-600';
+            } else {
+                durationPreview.textContent = `Duración: ${formatDuration(mins)}`;
+                durationPreview.className = 'text-xs font-bold px-2 py-0.5 rounded-md bg-blue-100 text-blue-800';
+            }
+        }
+
+        function formatDuration(mins) {
+            if (mins === null || isNaN(mins)) return '0 min';
+            if (mins < 60) return `${mins} min`;
+            const h = Math.floor(mins / 60);
+            const m = mins % 60;
+            return m > 0 ? `${h}h ${m}m` : `${h}h`;
+        }
+
+        function toggleGuideNumberField(status) {
+            if (status === 'Con Guía') {
+                guideNumberContainer.classList.remove('hidden');
+            } else {
+                guideNumberContainer.classList.add('hidden');
+                guideNumberInput.value = '';
+            }
+        }
+
+        function resetFormFields() {
+            document.getElementById('order-number').value = '';
+            document.getElementById('guide-number').value = '';
+            document.getElementById('weight').value = '';
+            document.getElementById('meters').value = '';
+            document.getElementById('complementary').value = '0';
+            startTimeInput.value = '';
+            endTimeInput.value = '';
+            document.getElementById('observations').value = '';
+            document.querySelector('input[name="guide-status"][value="Con Guía"]').checked = true;
+            toggleGuideNumberField('Con Guía');
+            updateDurationPreview();
+            document.getElementById('order-number').focus();
+        }
+
+        function editRecord(id) {
+            const record = records.find(r => r.id === id);
+            if (!record) return;
+
+            document.getElementById('edit-id').value = record.id;
+            document.getElementById('order-number').value = record.orderNumber;
+            document.getElementById('collaborator').value = record.collaborator;
+
+            const radio = document.querySelector(`input[name="guide-status"][value="${record.guideStatus}"]`);
+            if (radio) radio.checked = true;
+            toggleGuideNumberField(record.guideStatus);
+            document.getElementById('guide-number').value = record.guideNumber || '';
+
+            document.getElementById('weight').value = record.weight;
+            document.getElementById('meters').value = record.meters;
+            document.getElementById('complementary').value = record.complementary;
+            startTimeInput.value = record.startTime;
+            endTimeInput.value = record.endTime;
+            document.getElementById('observations').value = record.observations || '';
+            updateDurationPreview();
+
+            document.getElementById('form-header').className = 'bg-amber-600 text-white px-5 py-4 flex items-center justify-between';
+            document.getElementById('form-header-icon').className = 'fa-solid fa-pen-to-square text-white text-lg';
+            document.getElementById('form-title').textContent = `Editando Orden ${record.orderNumber}`;
+            document.getElementById('submit-btn').className = 'w-full py-3 px-4 bg-amber-600 hover:bg-amber-700 active:scale-[0.99] text-white font-bold text-sm rounded-xl shadow-md flex items-center justify-center gap-2 transition cursor-pointer';
+            document.getElementById('submit-btn-text').textContent = 'Guardar Cambios';
+            document.getElementById('cancel-edit-btn').classList.remove('hidden');
+
+            dispatchForm.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        }
+
+        function cancelEdit() {
+            document.getElementById('edit-id').value = '';
+            document.getElementById('form-header').className = 'bg-slate-800 text-white px-5 py-4 flex items-center justify-between';
+            document.getElementById('form-header-icon').className = 'fa-solid fa-clipboard-list text-blue-400 text-lg';
+            document.getElementById('form-title').textContent = 'Nuevo Registro de Despacho';
+            document.getElementById('submit-btn').className = 'w-full py-3 px-4 bg-blue-600 hover:bg-blue-700 active:scale-[0.99] text-white font-bold text-sm rounded-xl shadow-md shadow-blue-600/20 flex items-center justify-center gap-2 transition cursor-pointer';
+            document.getElementById('submit-btn-text').textContent = 'Registrar Despacho';
+            document.getElementById('cancel-edit-btn').classList.add('hidden');
+            resetFormFields();
+        }
+
+        function confirmDeleteRecord(id) {
+            const record = records.find(r => r.id === id);
+            if (!record) return;
+
+            openConfirmModal(
+                'Eliminar Despacho',
+                `¿Estás seguro de eliminar el registro de la orden "${record.orderNumber}" despachada por ${record.collaborator}? Esta acción también lo eliminará de Google Sheets si está conectado.`,
+                () => {
+                    records = records.filter(r => r.id !== id);
+                    if (document.getElementById('edit-id').value === id) {
+                        cancelEdit();
+                    }
+                    saveRecords();
+                    renderApp();
+                    showToast(`Orden ${record.orderNumber} eliminada`, 'info');
+
+                    if (gasUrl) {
+                        syncToGoogleSheets({ action: 'delete', id: id });
+                    }
+                }
+            );
+        }
+
+        function confirmClearDay() {
+            const selectedDate = operationalDateInput.value;
+            const dayRecords = records.filter(r => r.date === selectedDate);
+            if (dayRecords.length === 0) {
+                showToast('No hay registros para limpiar en esta fecha', 'info');
+                return;
+            }
+
+            openConfirmModal(
+                'Limpiar Registros del Día',
+                `Se eliminarán los ${dayRecords.length} despachos registrados el ${formatDisplayDate(selectedDate)} en la bodega GR201. ¿Deseas continuar?`,
+                () => {
+                    records = records.filter(r => r.date !== selectedDate);
+                    cancelEdit();
+                    saveRecords();
+                    renderApp();
+                    showToast('Registros del día eliminados', 'info');
+
+                    if (gasUrl) {
+                        syncToGoogleSheets({ action: 'clearDate', date: selectedDate });
+                    }
+                }
+            );
+        }
+
+        function renderApp() {
+            updateKPIs();
+            renderTable();
+        }
+
+        function updateKPIs() {
+            const selectedDate = operationalDateInput.value;
+            const dayRecords = records.filter(r => r.date === selectedDate);
+
+            const totalOrders = dayRecords.length;
+            const withGuide = dayRecords.filter(r => r.guideStatus === 'Con Guía').length;
+            const withoutGuide = dayRecords.filter(r => r.guideStatus === 'Sin Guía').length;
+
+            const withGuidePct = totalOrders > 0 ? Math.round((withGuide / totalOrders) * 100) : 0;
+            const withoutGuidePct = totalOrders > 0 ? Math.round((withoutGuide / totalOrders) * 100) : 0;
+
+            const totalWeight = dayRecords.reduce((sum, r) => sum + (Number(r.weight) || 0), 0);
+            const totalMeters = dayRecords.reduce((sum, r) => sum + (Number(r.meters) || 0), 0);
+            const totalComp = dayRecords.reduce((sum, r) => sum + (Number(r.complementary) || 0), 0);
+
+            const validDurations = dayRecords.filter(r => typeof r.durationMinutes === 'number' && r.durationMinutes >= 0);
+            const avgMinutes = validDurations.length > 0
+                ? Math.round(validDurations.reduce((sum, r) => sum + r.durationMinutes, 0) / validDurations.length)
+                : 0;
+
+            document.getElementById('kpi-total-orders').textContent = totalOrders;
+            document.getElementById('kpi-date-label').textContent = formatDisplayDate(selectedDate);
+
+            document.getElementById('kpi-with-guide').textContent = withGuide;
+            document.getElementById('kpi-with-guide-pct').textContent = `${withGuidePct}%`;
+            document.getElementById('bar-with-guide').style.width = `${withGuidePct}%`;
+
+            document.getElementById('kpi-without-guide').textContent = withoutGuide;
+            document.getElementById('kpi-without-guide-pct').textContent = `${withoutGuidePct}%`;
+            document.getElementById('bar-without-guide').style.width = `${withoutGuidePct}%`;
+
+            document.getElementById('kpi-total-weight').innerHTML = `${totalWeight.toFixed(2)} <span class="text-xs font-medium text-slate-500">kg</span>`;
+            document.getElementById('kpi-total-meters').innerHTML = `${totalMeters.toFixed(2)} <span class="text-xs font-medium text-slate-500">m</span>`;
+            document.getElementById('kpi-total-comp').textContent = totalComp;
+            document.getElementById('kpi-avg-time').textContent = formatDuration(avgMinutes);
+
+            const willyCount = dayRecords.filter(r => r.collaborator === 'Willy Villamar').length;
+            const efrenCount = dayRecords.filter(r => r.collaborator === 'Efren Rosales').length;
+            const cesarCount = dayRecords.filter(r => r.collaborator === 'Cesar Pilligua').length;
+
+            document.getElementById('stat-willy').textContent = willyCount;
+            document.getElementById('stat-efren').textContent = efrenCount;
+            document.getElementById('stat-cesar').textContent = cesarCount;
+        }
+
+        function renderTable() {
+            const selectedDate = operationalDateInput.value;
+            const searchTerm = document.getElementById('search-input').value.trim().toLowerCase();
+            const collabFilter = document.getElementById('filter-collaborator').value;
+            const guideFilter = document.getElementById('filter-guide').value;
+
+            const filtered = records.filter(r => {
+                if (r.date !== selectedDate) return false;
+                if (collabFilter !== 'ALL' && r.collaborator !== collabFilter) return false;
+                if (guideFilter !== 'ALL' && r.guideStatus !== guideFilter) return false;
+                if (searchTerm) {
+                    const matchOrder = r.orderNumber.toLowerCase().includes(searchTerm);
+                    const matchGuide = (r.guideNumber || '').toLowerCase().includes(searchTerm);
+                    const matchObs = (r.observations || '').toLowerCase().includes(searchTerm);
+                    if (!matchOrder && !matchGuide && !matchObs) return false;
+                }
+                return true;
+            });
+
+            const tbody = document.getElementById('records-table-body');
+            const emptyState = document.getElementById('empty-state');
+            const tableFooter = document.getElementById('table-footer');
+
+            document.getElementById('filtered-count-badge').textContent = `${filtered.length} ${filtered.length === 1 ? 'registro' : 'registros'}`;
+
+            if (filtered.length === 0) {
+                tbody.innerHTML = '';
+                emptyState.classList.remove('hidden');
+                tableFooter.classList.add('hidden');
+                return;
+            }
+
+            emptyState.classList.add('hidden');
+            tableFooter.classList.remove('hidden');
+
+            let viewWeight = 0;
+            let viewMeters = 0;
+            let viewComp = 0;
+
+            tbody.innerHTML = filtered.map(r => {
+                viewWeight += Number(r.weight) || 0;
+                viewMeters += Number(r.meters) || 0;
+                viewComp += Number(r.complementary) || 0;
+
+                const isWithGuide = r.guideStatus === 'Con Guía';
+                const badgeClass = isWithGuide
+                    ? 'bg-emerald-100 text-emerald-800 border-emerald-200'
+                    : 'bg-amber-100 text-amber-800 border-amber-200';
+                const badgeIcon = isWithGuide ? 'fa-circle-check' : 'fa-circle-xmark';
+
+                let avatarStyle = 'bg-blue-100 text-blue-700';
+                let initials = 'OP';
+                if (r.collaborator === 'Willy Villamar') { avatarStyle = 'bg-blue-100 text-blue-700'; initials = 'WV'; }
+                else if (r.collaborator === 'Efren Rosales') { avatarStyle = 'bg-indigo-100 text-indigo-700'; initials = 'ER'; }
+                else if (r.collaborator === 'Cesar Pilligua') { avatarStyle = 'bg-teal-100 text-teal-700'; initials = 'CP'; }
+
+                return `
+                    <tr class="hover:bg-slate-50/90 transition-colors group">
+                        <td class="py-3.5 px-4 align-top">
+                            <div class="font-extrabold text-slate-900 text-sm">${escapeHTML(r.orderNumber)}</div>
+                            ${r.guideNumber
+                                ? `<div class="text-[11px] font-mono text-emerald-700 bg-emerald-50 inline-block px-1.5 py-0.5 rounded mt-1 border border-emerald-200/70">
+                                     <i class="fa-solid fa-barcode mr-1"></i>${escapeHTML(r.guideNumber)}
+                                   </div>`
+                                : ''}
+                        </td>
+                        <td class="py-3.5 px-3 align-top">
+                            <div class="flex items-center gap-2">
+                                <span class="w-6 h-6 rounded-full ${avatarStyle} text-[10px] font-bold flex items-center justify-center shrink-0">
+                                    ${initials}
+                                </span>
+                                <span class="font-semibold text-slate-700 text-xs sm:text-sm whitespace-nowrap">${escapeHTML(r.collaborator)}</span>
+                            </div>
+                        </td>
+                        <td class="py-3.5 px-3 align-top">
+                            <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold border whitespace-nowrap ${badgeClass}">
+                                <i class="fa-solid ${badgeIcon}"></i>
+                                ${r.guideStatus}
+                            </span>
+                        </td>
+                        <td class="py-3.5 px-3 align-top text-right whitespace-nowrap">
+                            <div class="text-xs font-bold text-slate-800">${Number(r.weight).toFixed(2)} kg</div>
+                            <div class="text-[11px] font-medium text-slate-500">${Number(r.meters).toFixed(2)} m</div>
+                            <div class="text-[11px] font-semibold text-indigo-600 mt-0.5">Compl: ${r.complementary}</div>
+                        </td>
+                        <td class="py-3.5 px-3 align-top text-center whitespace-nowrap">
+                            <div class="text-xs font-mono font-semibold text-slate-700">${r.startTime} - ${r.endTime}</div>
+                            <span class="inline-block mt-1 text-[11px] font-bold px-2 py-0.5 rounded bg-slate-100 text-slate-600">
+                                ${formatDuration(r.durationMinutes)}
+                            </span>
+                        </td>
+                        <td class="py-3.5 px-3 align-top max-w-[200px]">
+                            ${r.observations
+                                ? `<p class="text-xs text-slate-600 line-clamp-2" title="${escapeHTML(r.observations)}">${escapeHTML(r.observations)}</p>`
+                                : `<span class="text-xs text-slate-400 italic">Sin novedades</span>`}
+                        </td>
+                        <td class="py-3.5 px-4 align-top text-center whitespace-nowrap">
+                            <div class="inline-flex items-center gap-1.5">
+                                <button type="button" onclick="editRecord('${r.id}')" title="Editar registro"
+                                    class="w-8 h-8 rounded-lg bg-slate-100 hover:bg-amber-100 text-slate-600 hover:text-amber-700 flex items-center justify-center transition cursor-pointer">
+                                    <i class="fa-solid fa-pen text-xs"></i>
+                                </button>
+                                <button type="button" onclick="confirmDeleteRecord('${r.id}')" title="Eliminar registro"
+                                    class="w-8 h-8 rounded-lg bg-slate-100 hover:bg-rose-100 text-slate-600 hover:text-rose-700 flex items-center justify-center transition cursor-pointer">
+                                    <i class="fa-solid fa-trash-can text-xs"></i>
+                                </button>
+                            </div>
+                        </td>
+                    </tr>
+                `;
+            }).join('');
+
+            document.getElementById('footer-count').textContent = filtered.length;
+            document.getElementById('footer-weight').textContent = `${viewWeight.toFixed(2)} kg`;
+            document.getElementById('footer-meters').textContent = `${viewMeters.toFixed(2)} m`;
+            document.getElementById('footer-comp').textContent = viewComp;
+        }
+
+        function exportToCSV() {
+            const selectedDate = operationalDateInput.value;
+            const dayRecords = records.filter(r => r.date === selectedDate);
+
+            if (dayRecords.length === 0) {
+                showToast('No hay registros en esta fecha para exportar', 'error');
+                return;
+            }
+
+            const BOM = '\uFEFF';
+            const headers = [
+                'Bodega', 'Fecha', 'Numero de Orden', 'Colaborador', 'Estado Guia',
+                'Numero de Guia', 'Peso (kg)', 'Metros (m)', 'Complementarios',
+                'Hora Inicio', 'Hora Fin', 'Duracion (min)', 'Observaciones'
+            ];
+
+            const rows = dayRecords.map(r => [
+                'GR201',
+                r.date,
+                `"${(r.orderNumber || '').replace(/"/g, '""')}"`,
+                `"${(r.collaborator || '').replace(/"/g, '""')}"`,
+                `"${r.guideStatus}"`,
+                `"${(r.guideNumber || '').replace(/"/g, '""')}"`,
+                Number(r.weight).toFixed(2),
+                Number(r.meters).toFixed(2),
+                r.complementary,
+                r.startTime,
+                r.endTime,
+                r.durationMinutes ?? 0,
+                `"${(r.observations || '').replace(/"/g, '""')}"`
+            ]);
+
+            const totalWithGuide = dayRecords.filter(r => r.guideStatus === 'Con Guía').length;
+            const totalWithoutGuide = dayRecords.filter(r => r.guideStatus === 'Sin Guía').length;
+            const totalWeight = dayRecords.reduce((s, r) => s + (Number(r.weight) || 0), 0).toFixed(2);
+            const totalMeters = dayRecords.reduce((s, r) => s + (Number(r.meters) || 0), 0).toFixed(2);
+            const totalComp = dayRecords.reduce((s, r) => s + (Number(r.complementary) || 0), 0);
+
+            rows.push([]);
+            rows.push(['RESUMEN BODEGA GR201', selectedDate, `Total Pedidos: ${dayRecords.length}`, `Con Guia: ${totalWithGuide}`, `Sin Guia: ${totalWithoutGuide}`, '', totalWeight, totalMeters, totalComp, '', '', '', '']);
+
+            const csvContent = BOM + [headers.join(';'), ...rows.map(e => e.join(';'))].join('\n');
+            const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+            const url = URL.createObjectURL(blob);
+
+            const link = document.createElement('a');
+            link.setAttribute('href', url);
+            link.setAttribute('download', `Despachos_GR201_${selectedDate}.csv`);
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+            URL.revokeObjectURL(url);
+
+            showToast('Reporte CSV descargado correctamente', 'success');
+        }
+
+        function triggerCSVImport() {
+            const fileInput = document.getElementById('csv-file-input');
+            fileInput.value = '';
+            fileInput.click();
+        }
+
+        function handleCSVFileImport(event) {
+            const file = event.target.files[0];
+            if (!file) return;
+
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                try {
+                    const text = e.target.result.replace(/^\uFEFF/, '');
+                    const lines = text.split(/\r?\n/).filter(line => line.trim() !== '');
+                    if (lines.length < 2) {
+                        showToast('El archivo CSV no contiene registros válidos', 'error');
+                        return;
+                    }
+
+                    const delimiter = lines[0].includes(';') ? ';' : ',';
+                    let importedCount = 0;
+
+                    for (let i = 1; i < lines.length; i++) {
+                        const cols = parseCSVLine(lines[i], delimiter);
+                        if (cols.length < 11 || cols[0].toUpperCase().includes('RESUMEN')) continue;
+
+                        const dateVal = cols[1]?.trim() || operationalDateInput.value;
+                        const orderNum = cols[2]?.trim().toUpperCase();
+                        const collab = cols[3]?.trim();
+                        if (!orderNum || !collab) continue;
+
+                        const guideStat = cols[4]?.trim().toLowerCase().includes('sin') ? 'Sin Guía' : 'Con Guía';
+                        const guideNum = cols[5]?.trim().toUpperCase() || '';
+                        const weightVal = parseFloat((cols[6] || '0').replace(',', '.')) || 0;
+                        const metersVal = parseFloat((cols[7] || '0').replace(',', '.')) || 0;
+                        const compVal = parseInt(cols[8] || '0', 10) || 0;
+                        const startT = cols[9]?.trim() || '08:00';
+                        const endT = cols[10]?.trim() || '08:15';
+                        const durVal = cols[11] ? parseInt(cols[11], 10) : calculateDurationMinutes(startT, endT);
+                        const obsVal = cols[12]?.trim() || '';
+
+                        const importedRecord = {
+                            id: 'DSP-IMP-' + Date.now() + '-' + i,
+                            warehouse: 'GR201',
+                            date: dateVal,
+                            orderNumber: orderNum,
+                            collaborator: collab,
+                            guideStatus: guideStat,
+                            guideNumber: guideNum,
+                            weight: weightVal,
+                            meters: metersVal,
+                            complementary: compVal,
+                            startTime: startT,
+                            endTime: endT,
+                            durationMinutes: durVal,
+                            observations: obsVal,
+                            createdAt: new Date().toISOString()
+                        };
+
+                        records.unshift(importedRecord);
+                        importedCount++;
+
+                        if (gasUrl) {
+                            syncToGoogleSheets({ action: 'upsert', record: importedRecord });
+                        }
+                    }
+
+                    if (importedCount > 0) {
+                        saveRecords();
+                        renderApp();
+                        showToast(`Se importaron ${importedCount} despachos correctamente`, 'success');
+                    } else {
+                        showToast('No se encontraron filas válidas en el CSV', 'error');
+                    }
+                } catch (err) {
+                    console.error('Error importando CSV:', err);
+                    showToast('Error al leer el formato del archivo CSV', 'error');
+                }
+            };
+            reader.readAsText(file, 'UTF-8');
+        }
+
+        function parseCSVLine(line, delimiter) {
+            const result = [];
+            let current = '';
+            let inQuotes = false;
+            for (let i = 0; i < line.length; i++) {
+                const char = line[i];
+                if (char === '"') {
+                    if (inQuotes && line[i + 1] === '"') {
+                        current += '"';
+                        i++;
+                    } else {
+                        inQuotes = !inQuotes;
+                    }
+                } else if (char === delimiter && !inQuotes) {
+                    result.push(current);
+                    current = '';
+                } else {
+                    current += char;
+                }
+            }
+            result.push(current);
+            return result;
+        }
+
+        function copyWhatsAppSummary() {
+            const selectedDate = operationalDateInput.value;
+            const dayRecords = records.filter(r => r.date === selectedDate);
+
+            if (dayRecords.length === 0) {
+                showToast('No hay registros en esta fecha para generar resumen', 'error');
+                return;
+            }
+
+            const totalOrders = dayRecords.length;
+            const withGuide = dayRecords.filter(r => r.guideStatus === 'Con Guía').length;
+            const withoutGuide = dayRecords.filter(r => r.guideStatus === 'Sin Guía').length;
+            const totalWeight = dayRecords.reduce((s, r) => s + (Number(r.weight) || 0), 0).toFixed(2);
+            const totalMeters = dayRecords.reduce((s, r) => s + (Number(r.meters) || 0), 0).toFixed(2);
+            const totalComp = dayRecords.reduce((s, r) => s + (Number(r.complementary) || 0), 0);
+
+            const willyCount = dayRecords.filter(r => r.collaborator === 'Willy Villamar').length;
+            const efrenCount = dayRecords.filter(r => r.collaborator === 'Efren Rosales').length;
+            const cesarCount = dayRecords.filter(r => r.collaborator === 'Cesar Pilligua').length;
+
+            const summaryText =
+`📦 *REPORTE DE DESPACHOS - BODEGA GR201*
+📅 *Fecha:* ${formatDisplayDate(selectedDate)}
+
+📊 *RESUMEN DE PEDIDOS:*
+• ✅ Con Guía: *${withGuide}*
+• ⚠️ Sin Guía: *${withoutGuide}*
+• 🔢 *TOTAL DESPACHADOS:* *${totalOrders}*
+
+⚖️ *DETALLE DE CARGA:*
+• Peso Total: *${totalWeight} kg*
+• Metros Totales: *${totalMeters} m*
+• Complementarios: *${totalComp}*
+
+👷 *DESPACHOS POR COLABORADOR:*
+• Willy Villamar: *${willyCount}*
+• Efren Rosales: *${efrenCount}*
+• Cesar Pilligua: *${cesarCount}*`;
+
+            const textArea = document.createElement('textarea');
+            textArea.value = summaryText;
+            textArea.style.position = 'fixed';
+            textArea.style.left = '-9999px';
+            document.body.appendChild(textArea);
+            textArea.select();
+
+            try {
+                document.execCommand('copy');
+                showToast('Resumen copiado al portapapeles listo para WhatsApp', 'success');
+            } catch (err) {
+                showToast('No se pudo copiar el resumen', 'error');
+            } finally {
+                document.body.removeChild(textArea);
+            }
+        }
+
+        let toastTimeout;
+        function showToast(message, type = 'success') {
+            const toast = document.getElementById('toast');
+            const content = document.getElementById('toast-content');
+            const icon = document.getElementById('toast-icon');
+            const msg = document.getElementById('toast-message');
+
+            msg.textContent = message;
+
+            if (type === 'error') {
+                content.className = 'flex items-center gap-3 px-5 py-3.5 rounded-xl shadow-xl text-white font-medium text-sm bg-rose-600';
+                icon.className = 'fa-solid fa-circle-exclamation text-lg';
+            } else if (type === 'info') {
+                content.className = 'flex items-center gap-3 px-5 py-3.5 rounded-xl shadow-xl text-white font-medium text-sm bg-slate-800';
+                icon.className = 'fa-solid fa-circle-info text-lg text-blue-400';
+            } else {
+                content.className = 'flex items-center gap-3 px-5 py-3.5 rounded-xl shadow-xl text-white font-medium text-sm bg-emerald-600';
+                icon.className = 'fa-solid fa-circle-check text-lg';
+            }
+
+            toast.classList.remove('translate-y-24', 'opacity-0');
+            clearTimeout(toastTimeout);
+            toastTimeout = setTimeout(() => {
+                toast.classList.add('translate-y-24', 'opacity-0');
+            }, 3200);
+        }
+
+        function openConfirmModal(title, text, onConfirm) {
+            document.getElementById('modal-title').textContent = title;
+            document.getElementById('modal-text').textContent = text;
+            pendingConfirmCallback = onConfirm;
+            const modal = document.getElementById('confirm-modal');
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+        }
+
+        function closeConfirmModal() {
+            const modal = document.getElementById('confirm-modal');
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+            pendingConfirmCallback = null;
+        }
+
+        function formatDisplayDate(isoDate) {
+            if (!isoDate) return '';
+            const [y, m, d] = isoDate.split('-');
+            return `${d}/${m}/${y}`;
+        }
+
+        function escapeHTML(str) {
+            if (!str) return '';
+            return str.replace(/[&<>"']/g, match => ({
+                '&': '&amp;',
+                '<': '&lt;',
+                '>': '&gt;',
+                '"': '&quot;',
+                "'": '&#39;'
+            }[match]));
+        }
+    </script>
+</body>
+</html>
